@@ -1,5 +1,5 @@
 {
-  "name": "script-util",
+  "name": "@mosdev/script-util",
   "version": "1.0.0",
   "description": "Utilities for Bun-powered scripts.",
   "author": "Joost Lubach",

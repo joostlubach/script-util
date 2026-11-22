@@ -1,6 +1,6 @@
 import { $ } from 'bun'
 import chalk from 'chalk-template'
-import { isPlainObject } from 'ytil'
+import { isPlainObject } from '@mosdev/ytil'
 import { Spinner } from './logging/Spinner'
 import { createSSHShell, SSHShell, SSHShellOptions } from './ssh'
 
