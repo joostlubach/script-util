@@ -1,4 +1,5 @@
 import { isArray } from 'lodash'
+import * as os from 'os'
 
 import { Shell } from './shell'
 
@@ -7,18 +8,75 @@ export function createSSHShell(
   remote: string,
   options?: SSHShellOptions
 ): SSHShell {
-  const defaultTTY = options?.tty ?? process.stdout.isTTY
+  const tty = options?.tty ?? process.stdout.isTTY
   const sshArgs = options?.sshArgs ?? []
-  const hostKeyVerification = options?.hostKeyVerification ?? false
-  
+  const hostKeyVerification = options?.hostKeyVerification ?? true
+  let proxy: string | null = options?.proxy ?? null
+
+  function buildSSHFlags() {
+    const sshFlags: string[] = []
+
+    if (tty) {
+      sshFlags.push('-t')
+    }
+    if (proxy) {
+      sshFlags.push('-J', proxy)
+    }
+    if (!hostKeyVerification) {
+      sshFlags.push('-o', 'StrictHostKeyChecking=no')
+      sshFlags.push('-o', 'UserKnownHostsFile=/dev/null')
+    }
+    sshFlags.push(...sshArgs)
+
+    return sshFlags
+  }
+
+  const $$ = createCommandShell($, {
+    run: command => {
+      const sshFlags = buildSSHFlags()
+      return $`ssh ${sshFlags} ${remote} ${command}`
+    },
+    runSync: command => {
+      const sshFlags = buildSSHFlags()
+      return Bun.spawnSync({cmd: ['ssh', ...sshFlags, remote, command]})
+    },
+  })
+
+  $$.proxy = function (value: string | null) {
+    proxy = value
+    return this
+  }
+
+  return $$
+}
+
+/**
+ * A shell with the same interface as an SSH shell, that runs its commands on this machine instead, starting from the
+ * home directory like an SSH session does. Each shell keeps its own `cwd()` and `env()`.
+ */
+export function createLocalShell($: Shell): SSHShell {
+  const home = os.homedir()
+
+  const $$ = createCommandShell($, {
+    run:     command => $`bash -c ${command}`.cwd(home),
+    runSync: command => Bun.spawnSync({cmd: ['bash', '-c', command], cwd: home}),
+  })
+
+  $$.proxy = function () {
+    throw new Error("A local shell has no proxy")
+  }
+
+  return $$
+}
+
+/** Builds commands with their own cwd and env as one command line, and hands that to `transport` to run. */
+function createCommandShell($: Shell, transport: Transport): SSHShell {
   let defaultEnv: EnvMap = {}
   let defaultCWD: string | undefined = undefined
-  let proxy: string | null = options?.proxy ?? null
 
   const $$ = ((strings: TemplateStringsArray, ...exprs: any[]) => {
     let env: EnvMap = {...defaultEnv}
     let cwd: string | undefined = defaultCWD
-    let tty: boolean = defaultTTY
     let quiet: boolean = false
     let shouldThrow: boolean | undefined = undefined
 
@@ -54,30 +112,11 @@ export function createSSHShell(
       return prefix
     }
 
-    function buildSSHFlags() {
-      const sshFlags: string[] = []
-
-      if (tty) {
-        sshFlags.push('-t')
-      }
-      if (proxy) {
-        sshFlags.push('-J', proxy)
-      }
-      if (!hostKeyVerification) {
-        sshFlags.push('-o', 'StrictHostKeyChecking=no')
-        sshFlags.push('-o', 'UserKnownHostsFile=/dev/null')
-      }
-      sshFlags.push(...sshArgs)
-
-      return sshFlags
-    }
-
     function run(): Bun.$.ShellPromise {
-      const sshFlags = buildSSHFlags()
       const prefix = buildPrefix()
       const cmd = buildCmd()
 
-      let retval = $`ssh ${sshFlags} ${remote} ${prefix + cmd}`
+      let retval = transport.run(prefix + cmd)
       if (quiet) {
         retval = retval.quiet()
       }
@@ -89,12 +128,9 @@ export function createSSHShell(
     }
 
     function runSync() {
-      const sshFlags = buildSSHFlags()
       const prefix = buildPrefix()
       const cmd = buildCmd()
-      return Bun.spawnSync({
-        cmd: ['ssh', ...sshFlags, remote, prefix + cmd]
-      })
+      return transport.runSync(prefix + cmd)
     }
 
     // Make result thenable / promise-like so it's awaitable and also chainable with .withEnv/.withCwd
@@ -167,11 +203,6 @@ export function createSSHShell(
     defaultCWD = value
     return this
   }
-  $$.proxy = function (value: string | null) {
-    proxy = value
-    return this
-  }
-
   $$.test = async function (strings: TemplateStringsArray, ...expressions: Bun.ShellExpression[]) {
     const {exitCode} = await $$(strings, ...expressions).nothrow()
     return exitCode === 0
@@ -181,6 +212,11 @@ export function createSSHShell(
 }
 
 type EnvMap = Record<string, string | undefined>
+
+interface Transport {
+  run: (command: string) => Bun.$.ShellPromise
+  runSync: (command: string) => Bun.SyncSubprocess<"pipe", "pipe">
+}
 
 export interface SSHShell {
   (strings: TemplateStringsArray, ...expressions: Bun.ShellExpression[]): SSHShellPromise

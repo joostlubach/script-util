@@ -2,7 +2,7 @@ import { Shell } from './shell'
 import { SSHShell } from './ssh'
 
 export async function rsync($: Shell | SSHShell, source: string, destination: string, options: RsyncOptions = {}) {
-  const hostKeyVerification = options.hostKeyVerification ?? false
+  const hostKeyVerification = options.hostKeyVerification ?? true
   
   const sshFlags: string[] = []
   if (options.proxy != null) {

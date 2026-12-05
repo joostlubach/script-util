@@ -2,7 +2,7 @@ import { $ } from 'bun'
 import chalk from 'chalk-template'
 import { isPlainObject } from '@mosdev/ytil'
 import { Spinner } from './logging/Spinner'
-import { createSSHShell, SSHShell, SSHShellOptions } from './ssh'
+import { createLocalShell, createSSHShell, SSHShell, SSHShellOptions } from './ssh'
 
 export function createShell(options: ShellOptions = {}): Shell {
   let $verbose = options.verbose ?? false
@@ -68,6 +68,7 @@ export function createShell(options: ShellOptions = {}): Shell {
   })
 
   $$.ssh = createSSHShell.bind(null, $$ as unknown as Shell)
+  $$.local = createLocalShell.bind(null, $$ as unknown as Shell)
 
   $$.test = async function (strings: TemplateStringsArray, ...expressions: Bun.ShellExpression[]) {
     const {exitCode} = await $$(strings, ...expressions).nothrow()
@@ -93,6 +94,8 @@ export interface Shell {
   verbose(): boolean
 
   ssh(remote: string, options?: SSHShellOptions): SSHShell
+  /** A shell like `ssh()`'s, that runs on this machine. For scripts that run on the server itself. */
+  local(): SSHShell
   test(parts: TemplateStringsArray, ...expressions: Bun.ShellExpression[]): Promise<boolean>
 }
 
