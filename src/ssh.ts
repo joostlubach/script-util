@@ -1,12 +1,12 @@
+import { objectEntries } from '@mosdev/ytil'
 import { isArray } from 'lodash'
 import * as os from 'os'
-
 import { Shell } from './shell'
 
 export function createSSHShell(
   $: Shell,
   remote: string,
-  options?: SSHShellOptions
+  options?: SSHShellOptions,
 ): SSHShell {
   const tty = options?.tty ?? process.stdout.isTTY
   const sshArgs = options?.sshArgs ?? []
@@ -104,7 +104,7 @@ function createCommandShell($: Shell, transport: Transport): SSHShell {
       }
 
       if (Object.keys(env).length > 0) {
-        for (const [k, v] of Object.entries(env)) {
+        for (const [k, v] of objectEntries(env)) {
           prefix += `${k}=${$.escape(String(v))} `
         }
       }
@@ -189,7 +189,7 @@ function createCommandShell($: Shell, transport: Transport): SSHShell {
 
       get [Symbol.toStringTag]() {
         return run()[Symbol.toStringTag]
-      }
+      },
     }
 
     return promise
